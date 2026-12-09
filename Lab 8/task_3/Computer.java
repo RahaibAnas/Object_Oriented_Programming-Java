@@ -1,3 +1,4 @@
+package task_3;
 class Computer {
     int wordSize; 
     int memorySize; 

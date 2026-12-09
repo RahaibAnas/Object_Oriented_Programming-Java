@@ -1,3 +1,5 @@
+package task_3;
+
 class Laptop extends Computer {
     double length;
     double width;
