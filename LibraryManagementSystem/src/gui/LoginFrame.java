@@ -186,7 +186,8 @@ public class LoginFrame {
                     frame,
                     "Please enter both username and password.",
                     "Missing Information",
-                    JOptionPane.WARNING_MESSAGE);
+                    JOptionPane.WARNING_MESSAGE
+            );
             return;
         }
 
@@ -195,7 +196,8 @@ public class LoginFrame {
                     frame,
                     "Login successful!\nWelcome, " + librarian.getName() + ".",
                     "Welcome",
-                    JOptionPane.INFORMATION_MESSAGE);
+                    JOptionPane.INFORMATION_MESSAGE
+            );
 
             // The SAME LibraryManager is handed over, so all data stays alive
             // in the Dashboard (and even after a logout).
@@ -206,7 +208,8 @@ public class LoginFrame {
                     frame,
                     "Invalid username or password. Please try again.",
                     "Login Failed",
-                    JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.ERROR_MESSAGE
+            );
             passwordField.setText("");
             usernameField.requestFocusInWindow();
         }

@@ -5,8 +5,6 @@ import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.time.LocalDate;
 import java.util.ArrayList;
 
@@ -19,8 +17,6 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
-import javax.swing.event.ListSelectionEvent;
-import javax.swing.event.ListSelectionListener;
 import javax.swing.table.DefaultTableModel;
 
 import manager.LibraryManager;
@@ -29,11 +25,12 @@ import model.Loan;
 /**
  * Issue/Return screen.
  *
- * The GUI validates only whether required input fields are empty.
- * Book availability, member status, loan existence and return rules
- * are validated by LibraryManager and the model classes.
+ * Uses composition around a root JPanel so it can be embedded inside
+ * Dashboard via getPanel(). The GUI validates only whether required input
+ * fields are empty; book availability, member status, loan existence, and
+ * return rules are validated by LibraryManager and the model classes.
  */
-public class IssueReturnPanel extends JPanel implements ActionListener {
+public class IssueReturnPanel {
 
     private static final Color PRIMARY_DARK = new Color(20, 33, 61);
     private static final Color SECONDARY = new Color(41, 84, 144);
@@ -52,7 +49,8 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
             "Due Date", "Return Date", "Status", "Fine (Rs.)"
     };
 
-    private LibraryManager libraryManager;
+    private final JPanel rootPanel;
+    private final LibraryManager libraryManager;
 
     private JTextField bookIdField;
     private JTextField memberIdField;
@@ -64,8 +62,8 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
 
     private JTable activeLoansTable;
     private JTable loanHistoryTable;
-    private NonEditableTableModel activeLoansTableModel;
-    private NonEditableTableModel loanHistoryTableModel;
+    private DefaultTableModel activeLoansTableModel;
+    private DefaultTableModel loanHistoryTableModel;
 
     public IssueReturnPanel(LibraryManager libraryManager) {
         if (libraryManager == null) {
@@ -74,20 +72,24 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
         }
         this.libraryManager = libraryManager;
 
-        setLayout(new BorderLayout(12, 12));
-        setBackground(BACKGROUND);
-        setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+        this.rootPanel = new JPanel(new BorderLayout(12, 12));
+        this.rootPanel.setBackground(BACKGROUND);
+        this.rootPanel.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
 
-        add(buildTitlePanel(), BorderLayout.NORTH);
+        this.rootPanel.add(buildTitlePanel(), BorderLayout.NORTH);
 
         JPanel centerPanel = new JPanel(new BorderLayout(12, 12));
         centerPanel.setOpaque(false);
         centerPanel.add(buildTransactionPanel(), BorderLayout.NORTH);
         centerPanel.add(buildTablesPanel(), BorderLayout.CENTER);
 
-        add(centerPanel, BorderLayout.CENTER);
+        this.rootPanel.add(centerPanel, BorderLayout.CENTER);
 
         refreshLoanTables();
+    }
+
+    public JPanel getPanel() {
+        return rootPanel;
     }
 
     // ==================== UI CONSTRUCTION ====================
@@ -113,6 +115,7 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
         panel.add(textPanel, BorderLayout.WEST);
 
         refreshButton = createOutlineButton("Refresh Loans");
+        refreshButton.addActionListener(e -> handleRefreshLoans());
         panel.add(refreshButton, BorderLayout.EAST);
 
         return panel;
@@ -141,6 +144,8 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
         card.add(formPanel, BorderLayout.CENTER);
 
         issueBookButton = createFilledButton("Issue Book", SECONDARY);
+        issueBookButton.addActionListener(e -> handleIssueBook());
+
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
         buttonPanel.setOpaque(false);
         buttonPanel.add(issueBookButton);
@@ -170,6 +175,7 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
 
         returnBookButton = createFilledButton(
                 "Return Book", new Color(34, 139, 94));
+        returnBookButton.addActionListener(e -> handleReturnBook());
 
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
         buttonPanel.setOpaque(false);
@@ -191,7 +197,12 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
         JPanel card = createCard();
         card.add(createSectionHeading("Active Loans"), BorderLayout.NORTH);
 
-        activeLoansTableModel = new NonEditableTableModel(ACTIVE_LOAN_COLUMNS, 0);
+        activeLoansTableModel = new DefaultTableModel(ACTIVE_LOAN_COLUMNS, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
         activeLoansTable = new JTable(activeLoansTableModel);
 
         configureTable(activeLoansTable);
@@ -199,20 +210,15 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
                 new int[] { 70, 80, 170, 80, 140, 100, 100, 80 });
 
         // Selecting an active loan copies its ID into the return field.
-        activeLoansTable.getSelectionModel().addListSelectionListener(
-                new ListSelectionListener() {
-                    @Override
-                    public void valueChanged(ListSelectionEvent event) {
-                        if (!event.getValueIsAdjusting()) {
-                            int selectedRow = activeLoansTable.getSelectedRow();
-                            if (selectedRow >= 0) {
-                                Object loanId = activeLoansTable.getValueAt(
-                                        selectedRow, 0);
-                                loanIdField.setText(String.valueOf(loanId));
-                            }
-                        }
-                    }
-                });
+        activeLoansTable.getSelectionModel().addListSelectionListener(event -> {
+            if (!event.getValueIsAdjusting()) {
+                int selectedRow = activeLoansTable.getSelectedRow();
+                if (selectedRow >= 0) {
+                    Object loanId = activeLoansTable.getValueAt(selectedRow, 0);
+                    loanIdField.setText(String.valueOf(loanId));
+                }
+            }
+        });
 
         card.add(new JScrollPane(activeLoansTable), BorderLayout.CENTER);
         return card;
@@ -222,7 +228,12 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
         JPanel card = createCard();
         card.add(createSectionHeading("Loan History"), BorderLayout.NORTH);
 
-        loanHistoryTableModel = new NonEditableTableModel(LOAN_HISTORY_COLUMNS, 0);
+        loanHistoryTableModel = new DefaultTableModel(LOAN_HISTORY_COLUMNS, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
         loanHistoryTable = new JTable(loanHistoryTableModel);
 
         configureTable(loanHistoryTable);
@@ -290,7 +301,6 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
         button.setBorderPainted(false);
         button.setFont(new Font("Segoe UI", Font.BOLD, 13));
         button.setBorder(BorderFactory.createEmptyBorder(9, 20, 9, 20));
-        button.addActionListener(this);
         return button;
     }
 
@@ -304,27 +314,18 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
         button.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(180, 190, 205)),
                 BorderFactory.createEmptyBorder(8, 18, 8, 18)));
-        button.addActionListener(this);
         return button;
     }
 
     // ==================== EVENT HANDLING ====================
 
-    @Override
-    public void actionPerformed(ActionEvent event) {
-        Object source = event.getSource();
-
-        if (source == issueBookButton) {
-            handleIssueBook();
-        } else if (source == returnBookButton) {
-            handleReturnBook();
-        } else if (source == refreshButton) {
-            refreshLoanTables();
-            JOptionPane.showMessageDialog(this,
-                    "Active loans and loan history were refreshed.",
-                    "Loans Refreshed",
-                    JOptionPane.INFORMATION_MESSAGE);
-        }
+    private void handleRefreshLoans() {
+        refreshLoanTables();
+        JOptionPane.showMessageDialog(
+                rootPanel,
+                "Active loans and loan history were refreshed.",
+                "Loans Refreshed",
+                JOptionPane.INFORMATION_MESSAGE);
     }
 
     private void handleIssueBook() {
@@ -332,7 +333,8 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
         String memberId = memberIdField.getText().trim();
 
         if (bookId.isEmpty() || memberId.isEmpty()) {
-            JOptionPane.showMessageDialog(this,
+            JOptionPane.showMessageDialog(
+                    rootPanel,
                     "Please enter both Book ID and Member ID.",
                     "Missing Information",
                     JOptionPane.WARNING_MESSAGE);
@@ -347,7 +349,8 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
             memberIdField.setText("");
             refreshLoanTables();
 
-            JOptionPane.showMessageDialog(this,
+            JOptionPane.showMessageDialog(
+                    rootPanel,
                     "Book issued successfully.\n"
                             + "Loan ID: " + loan.getLoanId() + "\n"
                             + "Book: " + loan.getBook().getTitle() + "\n"
@@ -356,9 +359,7 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
                             + "Due Date: " + loan.getDueDate(),
                     "Book Issued",
                     JOptionPane.INFORMATION_MESSAGE);
-        } catch (IllegalArgumentException exception) {
-            showBackendError("Cannot Issue Book", exception);
-        } catch (IllegalStateException exception) {
+        } catch (IllegalArgumentException | IllegalStateException exception) {
             showBackendError("Cannot Issue Book", exception);
         }
     }
@@ -367,7 +368,8 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
         String loanId = loanIdField.getText().trim();
 
         if (loanId.isEmpty()) {
-            JOptionPane.showMessageDialog(this,
+            JOptionPane.showMessageDialog(
+                    rootPanel,
                     "Please enter or select a Loan ID.",
                     "Missing Information",
                     JOptionPane.WARNING_MESSAGE);
@@ -381,27 +383,24 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
             loanIdField.setText("");
             refreshLoanTables();
 
-            String fineMessage;
-            if (fine > 0.0) {
-                fineMessage = "Overdue fine: Rs. " + formatFine(fine);
-            } else {
-                fineMessage = "No overdue fine.";
-            }
+            String fineMessage = fine > 0.0
+                    ? "Overdue fine: Rs. " + formatFine(fine)
+                    : "No overdue fine.";
 
-            JOptionPane.showMessageDialog(this,
+            JOptionPane.showMessageDialog(
+                    rootPanel,
                     "Book returned successfully.\n" + fineMessage,
                     "Book Returned",
                     JOptionPane.INFORMATION_MESSAGE);
-        } catch (IllegalArgumentException exception) {
-            showBackendError("Cannot Return Book", exception);
-        } catch (IllegalStateException exception) {
+        } catch (IllegalArgumentException | IllegalStateException exception) {
             // Includes an attempt to return an already returned loan.
             showBackendError("Cannot Return Book", exception);
         }
     }
 
     private void showBackendError(String title, Exception exception) {
-        JOptionPane.showMessageDialog(this,
+        JOptionPane.showMessageDialog(
+                rootPanel,
                 exception.getMessage(),
                 title,
                 JOptionPane.ERROR_MESSAGE);
@@ -422,19 +421,17 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
     private void populateActiveLoansTable(ArrayList<Loan> activeLoans) {
         activeLoansTableModel.setRowCount(0);
 
-        for (int i = 0; i < activeLoans.size(); i++) {
-            Loan loan = activeLoans.get(i);
-
-            Object[] row = new Object[8];
-            row[0] = Integer.valueOf(loan.getLoanId());
-            row[1] = loan.getBook().getItemId();
-            row[2] = loan.getBook().getTitle();
-            row[3] = loan.getMember().getId();
-            row[4] = loan.getMember().getName();
-            row[5] = formatDate(loan.getIssueDate());
-            row[6] = formatDate(loan.getDueDate());
-            row[7] = loan.getStatus();
-
+        for (Loan loan : activeLoans) {
+            Object[] row = {
+                    loan.getLoanId(),
+                    loan.getBook().getItemId(),
+                    loan.getBook().getTitle(),
+                    loan.getMember().getId(),
+                    loan.getMember().getName(),
+                    formatDate(loan.getIssueDate()),
+                    formatDate(loan.getDueDate()),
+                    loan.getStatus()
+            };
             activeLoansTableModel.addRow(row);
         }
     }
@@ -442,47 +439,28 @@ public class IssueReturnPanel extends JPanel implements ActionListener {
     private void populateLoanHistoryTable(ArrayList<Loan> allLoans) {
         loanHistoryTableModel.setRowCount(0);
 
-        for (int i = 0; i < allLoans.size(); i++) {
-            Loan loan = allLoans.get(i);
-
-            Object[] row = new Object[8];
-            row[0] = Integer.valueOf(loan.getLoanId());
-            row[1] = loan.getBook().getTitle();
-            row[2] = loan.getMember().getName();
-            row[3] = formatDate(loan.getIssueDate());
-            row[4] = formatDate(loan.getDueDate());
-            row[5] = formatDate(loan.getReturnDate());
-            row[6] = loan.getStatus();
-
-            // For a returned loan this is the final fine.
-            // For an active loan it is the fine accumulated so far.
-            row[7] = formatFine(loan.calculateFine());
-
+        for (Loan loan : allLoans) {
+            Object[] row = {
+                    loan.getLoanId(),
+                    loan.getBook().getTitle(),
+                    loan.getMember().getName(),
+                    formatDate(loan.getIssueDate()),
+                    formatDate(loan.getDueDate()),
+                    formatDate(loan.getReturnDate()),
+                    loan.getStatus(),
+                    // For a returned loan this is the final fine.
+                    // For an active loan it is the fine accumulated so far.
+                    formatFine(loan.calculateFine())
+            };
             loanHistoryTableModel.addRow(row);
         }
     }
 
     private String formatDate(LocalDate date) {
-        if (date == null) {
-            return "-";
-        }
-        return date.toString();
+        return date == null ? "-" : date.toString();
     }
 
     private String formatFine(double fine) {
         return String.format("%.2f", fine);
-    }
-
-    /** Prevents users from editing table cells directly. */
-    private class NonEditableTableModel extends DefaultTableModel {
-
-        public NonEditableTableModel(Object[] columnNames, int rowCount) {
-            super(columnNames, rowCount);
-        }
-
-        @Override
-        public boolean isCellEditable(int row, int column) {
-            return false;
-        }
     }
 }
