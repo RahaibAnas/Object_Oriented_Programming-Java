@@ -5,8 +5,6 @@ import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.util.ArrayList;
 
 import javax.swing.BorderFactory;
@@ -27,10 +25,11 @@ import model.Book;
 /**
  * Displays live library statistics and reports.
  *
- * This class stores no books, members or loans. Every refresh reads
- * current data from LibraryManager and ReportManager.
+ * Uses composition around a root JPanel so it can be embedded inside
+ * Dashboard via getPanel(). Stores no books, members, or loans; every
+ * refresh reads current data from LibraryManager and ReportManager.
  */
-public class ReportPanel extends JPanel implements ActionListener {
+public class ReportPanel {
 
     private static final Color PRIMARY_DARK = new Color(20, 33, 61);
     private static final Color SECONDARY = new Color(41, 84, 144);
@@ -49,8 +48,9 @@ public class ReportPanel extends JPanel implements ActionListener {
             "Total Copies", "Available Copies", "Issued Copies"
     };
 
-    private LibraryManager libraryManager;
-    private ReportManager reportManager;
+    private final JPanel rootPanel;
+    private final LibraryManager libraryManager;
+    private final ReportManager reportManager;
 
     private JLabel totalBookTitlesValue;
     private JLabel totalBookCopiesValue;
@@ -68,8 +68,8 @@ public class ReportPanel extends JPanel implements ActionListener {
 
     private JTable availabilityTable;
     private JTable issuedBooksTable;
-    private NonEditableTableModel availabilityTableModel;
-    private NonEditableTableModel issuedBooksTableModel;
+    private DefaultTableModel availabilityTableModel;
+    private DefaultTableModel issuedBooksTableModel;
 
     public ReportPanel(LibraryManager libraryManager,
             ReportManager reportManager) {
@@ -81,20 +81,24 @@ public class ReportPanel extends JPanel implements ActionListener {
         this.libraryManager = libraryManager;
         this.reportManager = reportManager;
 
-        setLayout(new BorderLayout(12, 12));
-        setBackground(BACKGROUND);
-        setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+        this.rootPanel = new JPanel(new BorderLayout(12, 12));
+        this.rootPanel.setBackground(BACKGROUND);
+        this.rootPanel.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
 
-        add(buildTitlePanel(), BorderLayout.NORTH);
+        this.rootPanel.add(buildTitlePanel(), BorderLayout.NORTH);
 
         JPanel contentPanel = new JPanel(new BorderLayout(12, 12));
         contentPanel.setOpaque(false);
         contentPanel.add(buildSummaryPanel(), BorderLayout.NORTH);
         contentPanel.add(buildTablesPanel(), BorderLayout.CENTER);
 
-        add(contentPanel, BorderLayout.CENTER);
+        this.rootPanel.add(contentPanel, BorderLayout.CENTER);
 
         refreshReports();
+    }
+
+    public JPanel getPanel() {
+        return rootPanel;
     }
 
     // ==================== UI CONSTRUCTION ====================
@@ -166,6 +170,7 @@ public class ReportPanel extends JPanel implements ActionListener {
         buttonPanel.setOpaque(false);
 
         refreshReportsButton = createFilledButton("Refresh Reports", SECONDARY);
+        refreshReportsButton.addActionListener(e -> handleRefreshReports());
         buttonPanel.add(refreshReportsButton);
 
         card.add(buttonPanel, BorderLayout.CENTER);
@@ -185,7 +190,12 @@ public class ReportPanel extends JPanel implements ActionListener {
         card.add(createSectionHeading("Book Availability Report"),
                 BorderLayout.NORTH);
 
-        availabilityTableModel = new NonEditableTableModel(AVAILABILITY_COLUMNS, 0);
+        availabilityTableModel = new DefaultTableModel(AVAILABILITY_COLUMNS, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
         availabilityTable = new JTable(availabilityTableModel);
 
         configureTable(availabilityTable);
@@ -201,7 +211,12 @@ public class ReportPanel extends JPanel implements ActionListener {
         card.add(createSectionHeading("Currently Issued Books"),
                 BorderLayout.NORTH);
 
-        issuedBooksTableModel = new NonEditableTableModel(ISSUED_BOOK_COLUMNS, 0);
+        issuedBooksTableModel = new DefaultTableModel(ISSUED_BOOK_COLUMNS, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
         issuedBooksTable = new JTable(issuedBooksTableModel);
 
         configureTable(issuedBooksTable);
@@ -254,23 +269,18 @@ public class ReportPanel extends JPanel implements ActionListener {
         button.setBorderPainted(false);
         button.setFont(new Font("Segoe UI", Font.BOLD, 12));
         button.setBorder(BorderFactory.createEmptyBorder(9, 16, 9, 16));
-        button.addActionListener(this);
         return button;
     }
 
     // ==================== EVENT HANDLING ====================
 
-    @Override
-    public void actionPerformed(ActionEvent event) {
-        if (event.getSource() == refreshReportsButton) {
-            refreshReports();
-
-            // JOptionPane is imported at the top of this file.
-            JOptionPane.showMessageDialog(this,
-                    "All reports were refreshed from the backend.",
-                    "Reports Refreshed",
-                    JOptionPane.INFORMATION_MESSAGE);
-        }
+    private void handleRefreshReports() {
+        refreshReports();
+        JOptionPane.showMessageDialog(
+                rootPanel,
+                "All reports were refreshed from the backend.",
+                "Reports Refreshed",
+                JOptionPane.INFORMATION_MESSAGE);
     }
 
     // ==================== DATA LOADING ====================
@@ -316,16 +326,14 @@ public class ReportPanel extends JPanel implements ActionListener {
     private void populateAvailabilityTable(ArrayList<Book> books) {
         availabilityTableModel.setRowCount(0);
 
-        for (int i = 0; i < books.size(); i++) {
-            Book book = books.get(i);
-
-            Object[] row = new Object[5];
-            row[0] = book.getItemId();
-            row[1] = book.getTitle();
-            row[2] = book.getAuthor();
-            row[3] = Integer.valueOf(book.getTotalCopies());
-            row[4] = Integer.valueOf(book.getAvailableCopies());
-
+        for (Book book : books) {
+            Object[] row = {
+                    book.getItemId(),
+                    book.getTitle(),
+                    book.getAuthor(),
+                    book.getTotalCopies(),
+                    book.getAvailableCopies()
+            };
             availabilityTableModel.addRow(row);
         }
     }
@@ -333,35 +341,20 @@ public class ReportPanel extends JPanel implements ActionListener {
     private void populateIssuedBooksTable(ArrayList<Book> books) {
         issuedBooksTableModel.setRowCount(0);
 
-        for (int i = 0; i < books.size(); i++) {
-            Book book = books.get(i);
-
-            Object[] row = new Object[6];
-            row[0] = book.getItemId();
-            row[1] = book.getTitle();
-            row[2] = book.getAuthor();
-            row[3] = Integer.valueOf(book.getTotalCopies());
-            row[4] = Integer.valueOf(book.getAvailableCopies());
-            row[5] = Integer.valueOf(book.getIssuedCopies());
-
+        for (Book book : books) {
+            Object[] row = {
+                    book.getItemId(),
+                    book.getTitle(),
+                    book.getAuthor(),
+                    book.getTotalCopies(),
+                    book.getAvailableCopies(),
+                    book.getIssuedCopies()
+            };
             issuedBooksTableModel.addRow(row);
         }
     }
 
     private String formatFine(double fine) {
         return String.format("%.2f", fine);
-    }
-
-    /** Prevents users from editing report table cells directly. */
-    private class NonEditableTableModel extends DefaultTableModel {
-
-        public NonEditableTableModel(Object[] columnNames, int rowCount) {
-            super(columnNames, rowCount);
-        }
-
-        @Override
-        public boolean isCellEditable(int row, int column) {
-            return false;
-        }
     }
 }

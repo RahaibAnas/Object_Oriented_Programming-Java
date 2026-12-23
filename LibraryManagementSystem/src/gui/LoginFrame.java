@@ -5,8 +5,6 @@ import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -28,7 +26,7 @@ import model.Librarian;
  * sample credentials are admin / admin123) from Main. After a successful
  * login it opens the Dashboard with the SAME manager and closes itself.
  */
-public class LoginFrame extends JFrame implements ActionListener {
+public class LoginFrame {
 
     // Colour palette (navy + blue + light gray, matches the Dashboard)
     private static final Color PRIMARY_DARK = new Color(20, 33, 61);
@@ -36,8 +34,9 @@ public class LoginFrame extends JFrame implements ActionListener {
     private static final Color BACKGROUND = new Color(240, 242, 245);
     private static final Color MUTED_TEXT = new Color(95, 102, 112);
 
-    private LibraryManager libraryManager;
-    private Librarian librarian;
+    private final JFrame frame;
+    private final LibraryManager libraryManager;
+    private final Librarian librarian;
 
     private JTextField usernameField;
     private JPasswordField passwordField;
@@ -51,14 +50,22 @@ public class LoginFrame extends JFrame implements ActionListener {
         this.libraryManager = libraryManager;
         this.librarian = librarian;
 
-        setTitle("Library Management System - Login");
-        setSize(440, 500);
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setResizable(false);
-        setLocationRelativeTo(null); // centre the window on the screen
+        this.frame = new JFrame("Library Management System - Login");
+        this.frame.setSize(440, 500);
+        this.frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        this.frame.setResizable(false);
+        this.frame.setLocationRelativeTo(null); // centre the window on the screen
 
-        setContentPane(buildRootPanel());
-        setVisible(true);
+        this.frame.setContentPane(buildRootPanel());
+        this.frame.setVisible(true);
+    }
+
+    public JFrame getFrame() {
+        return frame;
+    }
+
+    public void show() {
+        frame.setVisible(true);
     }
 
     /** Root: header (navy) / form area (light gray) / footer. */
@@ -124,6 +131,8 @@ public class LoginFrame extends JFrame implements ActionListener {
         buttonPanel.setBackground(Color.WHITE);
         loginButton = createPrimaryButton("Login");
         clearButton = createSecondaryButton("Clear");
+        loginButton.addActionListener(e -> handleLogin());
+        clearButton.addActionListener(e -> handleClear());
         buttonPanel.add(loginButton);
         buttonPanel.add(clearButton);
         card.add(buttonPanel, BorderLayout.CENTER);
@@ -152,7 +161,6 @@ public class LoginFrame extends JFrame implements ActionListener {
         button.setBorderPainted(false);
         button.setFont(new Font("Segoe UI", Font.BOLD, 14));
         button.setBorder(BorderFactory.createEmptyBorder(10, 28, 10, 28));
-        button.addActionListener(this);
         return button;
     }
 
@@ -166,18 +174,7 @@ public class LoginFrame extends JFrame implements ActionListener {
         button.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(180, 190, 205)),
                 BorderFactory.createEmptyBorder(9, 28, 9, 28)));
-        button.addActionListener(this);
         return button;
-    }
-
-    @Override
-    public void actionPerformed(ActionEvent e) {
-        Object source = e.getSource();
-        if (source == loginButton) {
-            handleLogin();
-        } else if (source == clearButton) {
-            handleClear();
-        }
     }
 
     private void handleLogin() {
@@ -185,7 +182,8 @@ public class LoginFrame extends JFrame implements ActionListener {
         String password = new String(passwordField.getPassword());
 
         if (username.isEmpty() || password.isEmpty()) {
-            JOptionPane.showMessageDialog(this,
+            JOptionPane.showMessageDialog(
+                    frame,
                     "Please enter both username and password.",
                     "Missing Information",
                     JOptionPane.WARNING_MESSAGE);
@@ -193,7 +191,8 @@ public class LoginFrame extends JFrame implements ActionListener {
         }
 
         if (librarian.authenticate(username, password)) {
-            JOptionPane.showMessageDialog(this,
+            JOptionPane.showMessageDialog(
+                    frame,
                     "Login successful!\nWelcome, " + librarian.getName() + ".",
                     "Welcome",
                     JOptionPane.INFORMATION_MESSAGE);
@@ -201,9 +200,10 @@ public class LoginFrame extends JFrame implements ActionListener {
             // The SAME LibraryManager is handed over, so all data stays alive
             // in the Dashboard (and even after a logout).
             new Dashboard(libraryManager, librarian, username);
-            dispose(); // close the login window (Dashboard is already open)
+            frame.dispose(); // close the login window (Dashboard is already open)
         } else {
-            JOptionPane.showMessageDialog(this,
+            JOptionPane.showMessageDialog(
+                    frame,
                     "Invalid username or password. Please try again.",
                     "Login Failed",
                     JOptionPane.ERROR_MESSAGE);

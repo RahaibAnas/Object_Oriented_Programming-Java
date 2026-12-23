@@ -7,9 +7,8 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.util.ArrayList;
+import java.util.List;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -26,7 +25,7 @@ import model.Librarian;
 /**
  * Main application window connecting all 4 GUI modules to CardLayout.
  */
-public class Dashboard extends JFrame implements ActionListener {
+public class Dashboard {
 
     // Palette
     private static final Color PRIMARY_DARK = new Color(20, 33, 61);
@@ -43,10 +42,11 @@ public class Dashboard extends JFrame implements ActionListener {
     private static final String CARD_ISSUE_RETURN = "CARD_ISSUE_RETURN";
     private static final String CARD_REPORTS = "CARD_REPORTS";
 
-    private LibraryManager libraryManager;
-    private Librarian librarian;
-    private ReportManager reportManager;
-    private String loggedInUsername;
+    private final JFrame frame;
+    private final LibraryManager libraryManager;
+    private final Librarian librarian;
+    private final ReportManager reportManager;
+    private final String loggedInUsername;
 
     // Real Management Panels
     private BookPanel bookPanel;
@@ -67,7 +67,7 @@ public class Dashboard extends JFrame implements ActionListener {
     private JButton sidebarLogoutButton;
     private JButton refreshButton;
 
-    private ArrayList<JButton> navButtons;
+    private List<JButton> navButtons;
 
     // Header & Home statistics labels
     private JLabel currentModuleLabel;
@@ -87,15 +87,23 @@ public class Dashboard extends JFrame implements ActionListener {
         this.loggedInUsername = loggedInUsername;
         this.reportManager = new ReportManager(libraryManager);
 
-        setTitle("Library Management System");
-        setSize(1100, 700);
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setMinimumSize(new Dimension(900, 600));
-        setLocationRelativeTo(null);
+        this.frame = new JFrame("Library Management System");
+        this.frame.setSize(1100, 700);
+        this.frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        this.frame.setMinimumSize(new Dimension(900, 600));
+        this.frame.setLocationRelativeTo(null);
 
-        setContentPane(buildRootPanel());
+        this.frame.setContentPane(buildRootPanel());
         showCard(homeNavButton, CARD_HOME, "Dashboard Home");
-        setVisible(true);
+        this.frame.setVisible(true);
+    }
+
+    public JFrame getFrame() {
+        return frame;
+    }
+
+    public void show() {
+        frame.setVisible(true);
     }
 
     private JPanel buildRootPanel() {
@@ -144,7 +152,7 @@ public class Dashboard extends JFrame implements ActionListener {
         headerLogoutButton.setBorderPainted(false);
         headerLogoutButton.setFont(new Font("Segoe UI", Font.BOLD, 12));
         headerLogoutButton.setBorder(BorderFactory.createEmptyBorder(8, 18, 8, 18));
-        headerLogoutButton.addActionListener(this);
+        headerLogoutButton.addActionListener(e -> handleLogout());
         header.add(headerLogoutButton, BorderLayout.EAST);
 
         return header;
@@ -168,13 +176,20 @@ public class Dashboard extends JFrame implements ActionListener {
         issueReturnNavButton = createSidebarButton("Issue / Return");
         reportsNavButton = createSidebarButton("Reports");
 
+        homeNavButton.addActionListener(e -> showCard(homeNavButton, CARD_HOME, "Dashboard Home"));
+        booksNavButton.addActionListener(e -> showCard(booksNavButton, CARD_BOOKS, "Book Management"));
+        membersNavButton.addActionListener(e -> showCard(membersNavButton, CARD_MEMBERS, "Member Management"));
+        issueReturnNavButton
+                .addActionListener(e -> showCard(issueReturnNavButton, CARD_ISSUE_RETURN, "Issue / Return"));
+        reportsNavButton.addActionListener(e -> showCard(reportsNavButton, CARD_REPORTS, "Reports"));
+
         navPanel.add(homeNavButton);
         navPanel.add(booksNavButton);
         navPanel.add(membersNavButton);
         navPanel.add(issueReturnNavButton);
         navPanel.add(reportsNavButton);
 
-        navButtons = new ArrayList<JButton>();
+        navButtons = new ArrayList<>();
         navButtons.add(homeNavButton);
         navButtons.add(booksNavButton);
         navButtons.add(membersNavButton);
@@ -183,6 +198,7 @@ public class Dashboard extends JFrame implements ActionListener {
 
         sidebarLogoutButton = createSidebarButton("Logout");
         sidebarLogoutButton.setBackground(ERROR);
+        sidebarLogoutButton.addActionListener(e -> handleLogout());
 
         JPanel logoutPanel = new JPanel(new GridLayout(1, 1));
         logoutPanel.setBackground(PRIMARY_DARK);
@@ -204,7 +220,6 @@ public class Dashboard extends JFrame implements ActionListener {
         button.setForeground(Color.WHITE);
         button.setFont(new Font("Segoe UI", Font.PLAIN, 14));
         button.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
-        button.addActionListener(this);
         return button;
     }
 
@@ -224,10 +239,10 @@ public class Dashboard extends JFrame implements ActionListener {
         issueReturnPanel = new IssueReturnPanel(libraryManager);
         reportPanel = new ReportPanel(libraryManager, reportManager);
 
-        contentPanel.add(bookPanel, CARD_BOOKS);
-        contentPanel.add(memberPanel, CARD_MEMBERS);
-        contentPanel.add(issueReturnPanel, CARD_ISSUE_RETURN);
-        contentPanel.add(reportPanel, CARD_REPORTS);
+        contentPanel.add(bookPanel.getPanel(), CARD_BOOKS);
+        contentPanel.add(memberPanel.getPanel(), CARD_MEMBERS);
+        contentPanel.add(issueReturnPanel, CARD_ISSUE_RETURN); // use .getPanel() once refactored
+        contentPanel.add(reportPanel.getPanel(), CARD_REPORTS);
 
         return contentPanel;
     }
@@ -272,7 +287,14 @@ public class Dashboard extends JFrame implements ActionListener {
         refreshButton.setBorderPainted(false);
         refreshButton.setFont(new Font("Segoe UI", Font.BOLD, 13));
         refreshButton.setBorder(BorderFactory.createEmptyBorder(10, 22, 10, 22));
-        refreshButton.addActionListener(this);
+        refreshButton.addActionListener(e -> {
+            refreshStats();
+            JOptionPane.showMessageDialog(
+                    frame,
+                    "Statistics refreshed from the backend.",
+                    "Refresh",
+                    JOptionPane.INFORMATION_MESSAGE);
+        });
         refreshPanel.add(refreshButton);
 
         panel.add(titlePanel, BorderLayout.NORTH);
@@ -303,33 +325,6 @@ public class Dashboard extends JFrame implements ActionListener {
         return valueLabel;
     }
 
-    // ==================== EVENTS ====================
-
-    @Override
-    public void actionPerformed(ActionEvent event) {
-        Object source = event.getSource();
-
-        if (source == homeNavButton) {
-            showCard(homeNavButton, CARD_HOME, "Dashboard Home");
-        } else if (source == booksNavButton) {
-            showCard(booksNavButton, CARD_BOOKS, "Book Management");
-        } else if (source == membersNavButton) {
-            showCard(membersNavButton, CARD_MEMBERS, "Member Management");
-        } else if (source == issueReturnNavButton) {
-            showCard(issueReturnNavButton, CARD_ISSUE_RETURN, "Issue / Return");
-        } else if (source == reportsNavButton) {
-            showCard(reportsNavButton, CARD_REPORTS, "Reports");
-        } else if (source == refreshButton) {
-            refreshStats();
-            JOptionPane.showMessageDialog(this,
-                    "Statistics refreshed from the backend.",
-                    "Refresh",
-                    JOptionPane.INFORMATION_MESSAGE);
-        } else if (source == headerLogoutButton || source == sidebarLogoutButton) {
-            handleLogout();
-        }
-    }
-
     private void showCard(JButton selectedButton, String cardId, String moduleName) {
         cardLayout.show(contentPanel, cardId);
         currentModuleLabel.setText("Module: " + moduleName);
@@ -350,8 +345,7 @@ public class Dashboard extends JFrame implements ActionListener {
     }
 
     private void highlightSidebarButton(JButton selectedButton) {
-        for (int i = 0; i < navButtons.size(); i++) {
-            JButton button = navButtons.get(i);
+        for (JButton button : navButtons) {
             if (button == selectedButton) {
                 button.setBackground(SECONDARY);
             } else {
@@ -370,7 +364,8 @@ public class Dashboard extends JFrame implements ActionListener {
     }
 
     private void handleLogout() {
-        int choice = JOptionPane.showConfirmDialog(this,
+        int choice = JOptionPane.showConfirmDialog(
+                frame,
                 "Are you sure you want to logout?",
                 "Confirm Logout",
                 JOptionPane.YES_NO_OPTION,
@@ -378,7 +373,7 @@ public class Dashboard extends JFrame implements ActionListener {
 
         if (choice == JOptionPane.YES_OPTION) {
             new LoginFrame(libraryManager, librarian);
-            dispose();
+            frame.dispose();
         }
     }
 }
